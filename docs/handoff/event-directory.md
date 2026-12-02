@@ -16,7 +16,7 @@ The app tolerates an unmigrated backend for reads (a missing `cued_in` reads as 
 - `event_wave_participant` requires `cued_in` for members (the host-by-`host_id` branch is unchanged). That single change means a cued-out member is no wave target, cannot send or be sent a wave, their earlier waves drop out of other inboxes, and `event_wave_state` / `set_event_wave_preference` refuse them with `42501`. Cueing back in restores earlier waves (the one-wave-per-pair limit still holds).
 - Direct reads of `event_members` return only the caller's own rows (see [hardening](hardening.md)), so no other member, cued in or out, is visible there.
 
-The existing "Members can update own rsvp" policy still lets a member update any column of their own row directly, including `cued_in`. That stays self-only; the RPC is the path the app uses.
+Members can directly update their own RSVP or cued_in flag. The chat migration fixes event_id and user_id on existing memberships. The app uses set_event_cued_in for a directory change.
 
 ## App
 

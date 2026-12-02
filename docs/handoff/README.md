@@ -1,13 +1,13 @@
 # Unspoken Cues engineering handoff
 
-This is the entry point for maintaining the Android phone app and its Wear OS companion. It describes the **working tree reviewed on 2026-11-11**, including changes that were already uncommitted when documentation began. It is an implementation reference, not a statement that a production deployment has been verified.
+Use this handoff for phone [main after PR #31](https://github.com/unspoken-cues/unspoken-cues-phone/commit/52de8f2). The [audit report](../handoff-audit.md) records gaps found during the review. Verify deployed configuration with the environment owner.
 
 ## Read in this order
 
 1. [Setup and build](setup.md): tools, configuration, backend bootstrap, installation.
 2. [Architecture](architecture.md): boundaries, dependencies, state ownership, persistence, navigation.
 3. [Feature flows](feature-flows.md): authentication, recovery, onboarding, cue, profile, events, QR, binder.
-4. [API reference](api-reference.md): every repository operation, payload, query, RPC and failure contract.
+4. [API reference](api-reference.md): repository operations, payload, query, RPC and failure contract.
 5. [Database and storage](database.md): schema, relationships, functions, triggers, access rules and verification queries.
 6. [Phone/watch contract](watch-sync.md): message fields, ordering, retries, privacy and release identity.
 7. [Source map and change guide](source-map.md): where each responsibility lives and what to update together.
@@ -16,17 +16,17 @@ This is the entry point for maintaining the Android phone app and its Wear OS co
 10. [Known issues and ownership transfer](known-issues.md): observed implementation gaps and information the departing owner must transfer.
 11. [Documentation review record](review.md): scope, validation and revision notes.
 
-The companion has a self-contained [Wear OS handoff](../../../unspoken-cues-wearos/docs/handoff/README.md). Links between repositories assume sibling checkouts named `UnspokenQueues` and `unspoken-cues-wearos`; the local documentation in each repository remains usable independently.
+The [Wear OS handoff](https://github.com/unspoken-cues/unspoken-cues-wearos/tree/main/docs/handoff) covers the companion. The comparison uses [watch main at b97a5ca](https://github.com/unspoken-cues/unspoken-cues-wearos/commit/b97a5ca).
 
 ## Project in one paragraph
 
-Unspoken Cues lets a signed-in user select exactly one cue: Green (open to connect), Yellow (proceed with care), Red (please give me space), or Purple (maybe open to connect). The phone manages the profile, preferences, boundaries, events, and mutual S.W.A.P. card connections. Supabase supplies Auth, PostgREST/Postgres and Storage. The watch receives a small snapshot through Google Play services Data Layer, caches it and displays a cue or a profile QR. Watch selections queue until the signed-in phone confirms the global cue with Supabase.
+The phone owns the signed-in profile, four global cues, privacy settings, events and mutual cards. Supabase supplies Auth, PostgREST, Postgres and Storage. Watch main receives a cue and eligible sharing token through the Data Layer. Its own cue choices stay local.
 
 ## What to trust
 
 Executable source and `supabase/schema.sql` define local behavior. These documents explain that behavior and call out contradictions in older comments and plans. The live Supabase configuration, release signing, Play Console state, organization permissions and deployed schema were not inspected. Obtain those through the ownership checklist; do not infer them from this repository.
 
-Reference points at review: phone `6e3fce7` on `feature/ui-ux-overhaul`; watch `7cbdc31` on `feature/glanceable-accessible-cues`, plus local changes. Existing contribution rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md), secret handling in [SECURITY.md](../../SECURITY.md), and product/design intent in [PRODUCT.md](../../PRODUCT.md).
+The [original November 11 review](review.md) records the historical baseline. See [contribution rules](../../CONTRIBUTING.md), [secret handling](../../SECURITY.md) and [product intent](../../PRODUCT.md).
 
 ## Keep this handoff current
 
@@ -41,3 +41,5 @@ See [event profiles](event-profiles.md) for per-event name, bio and cue override
 See [hardening](hardening.md) for the 2026-11-17 audit fixes: own-row membership reads, profile size limits, JPEG-only buckets, account deletion and the shared event end rule.
 
 See [blocked attendee warning](blocked-attendee-warning.md) for the warning before joining an event someone you blocked is going to: the visibility rule, setup, verification and rollback.
+
+See [host announcements](../features/event-announcements.md), [watch announcement requests](../design/watch-event-alerts.md) and [encrypted event chat](../design/encrypted-event-chat.md) for setup, verification and feature limits.

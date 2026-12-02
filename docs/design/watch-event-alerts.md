@@ -1,5 +1,7 @@
 # Watch notifications for event announcements
 
+**Compatibility at phone 52de8f2 and watch b97a5ca.** The paired feature steps, measurements and build-property examples below refer to the companion implementation in [watch PR #8](https://github.com/unspoken-cues/unspoken-cues-wearos/pull/8). Watch main at this baseline only consumes state snapshots. See the [phone/watch handoff](../handoff/watch-sync.md).
+
 A participant can opt in on their watch to a discreet system notification for a newly published host announcement in an event they can access. Use Android notification channels and system-managed vibration so quiet modes, notification permissions and user settings apply.
 
 ## Delivery and privacy

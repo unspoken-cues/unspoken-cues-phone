@@ -12,9 +12,9 @@ Return to the [handoff index](README.md). All paths below are relative to the ph
 | `data/PasswordRecovery.kt` | Dedicated reset redirect constant and strict callback route test |
 | `data/ProfileRepository.kt` | Own-profile read/upsert and isolated status/card image/privacy/onboarding writes |
 | `data/ProfileDto.kt` | ProfileRow, ProfileUpsert, snake_case serialization, model/status mapping |
-| `data/SwapRepository.kt` | SwapRow, card projection/error mapping, stable token RPC, mutual swap RPC, binder lookup/delete |
+| `data/SwapRepository.kt` | Card RPCs, temporary expiry, rotated tokens, filtered binder projections and error mapping |
 | `data/EventRepository.kt` | EventDraft/insert/member payloads, list/detail/create/join/RSVP/end/leave/delete and error mapping |
-| `data/EventDto.kt` | Event/member row decoding, timestamp conversion, RSVP mapping and member-to-profile join |
+| `data/EventDto.kt` | Event, roster and membership DTOs, effective event profile and RSVP mapping |
 | `data/AvatarRepository.kt` | Avatar/card image upload; separate row URL writes occur in root callbacks |
 | `data/AvatarHelpers.kt` | Bucket/path/URL constants, `safeImage` remote-image allowlist, scaledSize and sampling calculations |
 | `data/ImageCompression.kt` | Android content decoding, downsampling, EXIF rotation, JPEG encoding |
@@ -62,7 +62,7 @@ Much of the phone currently lives in two large files (`MainActivity.kt`, `Screen
 | `build.gradle.kts`, `settings.gradle.kts` | Plugin versions/aliases, repositories, Foojay resolver, single app inclusion |
 | `gradle.properties`, `gradle/gradle-daemon-jvm.properties` | Daemon memory/configuration-cache and Java criteria |
 | `gradlew`, `gradlew.bat`, `gradle/wrapper/*` | Version/checksum-pinned wrapper; use it for reproducible builds |
-| `app/src/main/AndroidManifest.xml` | Internet/camera, optional camera hardware, launch and two deep links, FileProvider |
+| `app/src/main/AndroidManifest.xml` | Camera and internet, card/sign-in/recovery intents, FileProvider, cue listener/job and announcement service |
 | `app/src/main/res/xml/file_paths.xml` | `cache/captures` sharing with camera app |
 | `app/src/main/res/xml/backup_rules.xml`, `data_extraction_rules.xml` | Exclude phone publisher identity from backup/transfer; not a complete session-data exclusion policy |
 | `app/src/main/res/drawable`, `mipmap-*` | UI vectors, launcher assets |
@@ -106,3 +106,20 @@ The watch declares dependencies directly in Gradle and adds Wear Compose materia
 | Change installed identity | Both application IDs/variants and signing → FileProvider authority → test package assertions/adb commands → watch pairing → release/migration decisions |
 
 Use [testing.md](testing.md) to choose validation and [known-issues.md](known-issues.md) to avoid perpetuating already identified assumptions.
+
+## Sources added since the original handoff
+
+At 52de8f2 the phone contains 54 production Kotlin files, 24 JVM test files and 20 instrumentation files. The [test runbook](testing.md) connects them to the feature fixtures.
+
+| Source under the Kotlin root | Responsibility |
+| --- | --- |
+| data/AuthLinks.kt, ui/components/PasswordField.kt | Sign-in intent and accessible password input |
+| data/SafetyRepository.kt, ui/components/ReportDialog.kt | Block, unblock, blocked list and reports |
+| model/Announcement.kt, data/AnnouncementRepository.kt, ui/components/EventAnnouncements.kt | Host feed, validated posting and request IDs |
+| model/Reaction.kt, data/ReactionDto.kt, data/ReactionRepository.kt, ui/components/EventReactions.kt | Wave consent, eligible targets, incoming waves and sending |
+| ui/screens/EventProfileDialog.kt, data/EventRepository.kt | Event-specific identity, directory visibility and join warnings |
+| data/PhoneCueListener.kt, data/PhoneCueSync.kt, data/WearCueTransport.kt | Android listener and job, account-bound reconciliation, state and request wire format |
+| alerts/AlertCursor.kt, alerts/AnnouncementRequestService.kt | Cursor contract and account-aware phone response to a compatible watch poll |
+| data/chat/ChatCrypto.kt, data/chat/ChatRepository.kt, ui/screens/EventChatScreen.kt | Account-bound device keys, signed envelopes, event inbox, request/accept/block, conversation and verification |
+
+The [debug chat lab](../../tools/chat-lab) exercises the same client and SQL paths. The [migrations](../../supabase/migrations) and [role fixtures](../../supabase/tests) live alongside the bootstrap schema.

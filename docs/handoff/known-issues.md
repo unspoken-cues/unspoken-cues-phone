@@ -1,6 +1,6 @@
 # Known issues and ownership transfer
 
-Return to the [handoff index](README.md). Findings below are from static inspection on 2026-11-11, re-checked against the code on 2026-11-17. They do not assert a production incident. Confirm impact against the deployed environment.
+Return to the [handoff index](README.md). These limits describe phone main at 52de8f2 and watch main at b97a5ca. Verify operational impact in the deployed environment.
 
 ## Observed implementation limits
 
@@ -8,17 +8,17 @@ Return to the [handoff index](README.md). Findings below are from static inspect
 | --- | --- | --- |
 | Release blocker | Phone release ID is `com.example.unspokenqueues`; watch release is `com.unspokencues.wear`; older target phone ID is `com.unspokencues.phone`. Debug matching is deliberate. | Agree shared installed ID/signing and existing-listing migration before publishing either app. |
 | Privacy | Other people's profiles are readable only through `binder_cards()` and `event_attendees()`. `swap_by_card_token` refuses Private Mode and blocks but does not test `is_public`; phone QR/share is not gated by it. | Define the product meaning of a non-public profile for swaps. Existing valid tokens are capabilities; visibility alone does not revoke them. |
-| Authorization | `event_members` INSERT permits any authenticated user as themselves with a valid event FK; no code/active/public check. UPDATE similarly only checks own user_id. | Review direct API membership creation and RSVP policy; active-only UI/RPC checks are insufficient. |
-| Reliability | Cue, visibility, Private Mode and privacy-toggle saves now revert and show a message on failure (`saveOrRevert`). Sign-out still suppresses failures (`runCatching`). No durable queue; partial UPDATE often has no affected-row check. | Test missing rows, offline edits and concurrent changes; decide whether sign-out needs an error path. |
+| Authorization | A first private-event membership for a non-host requires the join-code RPC. Direct INSERT still permits the caller to join a public event regardless of schedule or active flag. Membership event/user identity is immutable. | Verify with ordinary authenticated roles after deploying the chat migration. |
+| Reliability | Conditional cue updates are journaled. Privacy toggles revert on failure. Edit Profile waits for the profile and separate card-image writes. Sign-out suppresses errors. | Exercise partial saves and sign-out after loss of connectivity. |
 | Account lifecycle | The profile starts blank and a failed load shows a retry screen. Settings → Delete account removes the user's photos, then calls `delete_my_account()` (see [hardening](hardening.md)). | Verify cold offline start and switching accounts after a failed profile load. |
-| Synchronization | Android can defer the background cue job while asleep. | A pending watch choice retries on delivery or through phone Settings → Sync now. See the [cue contract](watch-sync.md). |
+| Synchronization | Watch main has local-only selections. Android can defer jobs for request-capable clients. | Test snapshot receipt on main and queued requests only with a compatible watch. |
 | Offline privacy | Watch keeps last accepted identity while disconnected. Card tokens have no expiry. `remove_swap` gives the remover a new token, so the old one stops working; a block makes swaps fail like an unknown card. | Communicate current behavior. Clearing local caches does not invalidate tokens. |
 | Storage | Both buckets are public and accept only JPEGs up to 5 MB. Removing a URL or an event does not delete Storage objects; account deletion relies on the app deleting the user's files first. | Define retention/cleanup/private-media policy and implement reviewed cleanup without deleting still-referenced data. |
 | Event lifecycle | Join RPC checks active only; direct membership policy is broader. UI schedule classification does not change active. | Decide whether schedule end prevents joining and enforce consistently on server. |
 | Counts/freshness | Going count has no historical backfill; Discover quick RSVP estimates locally and lacks an in-flight guard. UI “now” is remembered. | Verify trigger/backfill, duplicate taps, list refresh and time-boundary updates. |
 | Pagination | Discover filters past events on the server, then limits to 60 with no paging; no paging for binder/my-events. | Add appropriate server time filtering/pagination when data grows. |
 | State restoration | Edit-profile draft fields mostly use `remember`, while camera/picked URI uses saved state. Root EventSaver manually encodes fields. | Test rotation/process recreation with unsaved edits and update saver whenever Event changes. |
-| Multi-publisher | Watch accepts an unseen publisher and permanently retires prior generation; no explicit selected-phone arbitration. (Watch repository, not re-checked.) | Test/define multi-phone pairing and replacement behavior before claiming support. |
+| Multi-publisher | The watch accepts an unseen publisher and retires the previous publisher. | Verify behavior with a replacement phone before claiming multi-phone support. |
 | Security hardening | Phone allows backup; only watch_publisher is explicitly excluded. Password fields avoid saved state, but SDK session/prefs backup policy is not comprehensively audited here. | Review desired backup behavior and actual SDK session storage before claiming all account data is excluded. |
 | Backend lifecycle | `schema.sql` plus ordered, repeatable migrations in `supabase/migrations`, and role fixtures in `supabase/tests`. No migration ledger, down scripts, backfill automation or checked-in CI. | Establish deployment ownership; run the fixtures before every schema deploy. |
 | Media edge case | EXIF rotation helper handles 90/180/270, not mirrored orientations. | Add orientation support/tests if affected input must be supported. |
@@ -50,8 +50,10 @@ No credentials or ownership details can be recovered reliably from code. Fill in
 | Runtime support | Support owner, error/log access, incident channel, backup owner, release/rollback authority | No operational ownership record in source |
 | Product/design | Final requirements, original design assets, outstanding decisions, acceptance owner | PRODUCT.md and historical design notes available |
 | Test equipment/accounts | Approved synthetic accounts, device pairing instructions, phone/watch OS/device matrix | Runbooks present; access/results need recording |
-| Work in progress | Which local changes are intentional, pending reviews, issue/project links and agreed priorities | Baseline was already dirty; docs do not commit or resolve those changes |
+| Work in progress | Current branches, open PRs and agreed priorities | Recheck each repository before planning releases. |
 
 ## Suggested successor onboarding
 
 First obtain repo/backend access and run both debug builds using [setup](setup.md). Then complete the [acceptance matrix](testing.md) on the actual development environment and compare SQL definitions. Resolve release identity and privacy/membership semantics with the product owner before external release. Establish a baseline of test results, record deployment drift and prioritize the findings above. Keep credentials and personal account data outside Markdown/source control.
+
+Encrypted chat is a device-tested pilot pending independent security review. Enrollment is bound to one installation per account, with no self-service key replacement or old-message recovery. See [chat security and recovery](../design/encrypted-event-chat.md).

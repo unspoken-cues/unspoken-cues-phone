@@ -1,4 +1,4 @@
-# Documentation review record
+# Historical documentation review
 
 Return to the [handoff index](README.md).
 
@@ -37,3 +37,5 @@ No application code was changed, no credentials copied, no account messages sent
 ## Revalidation triggers
 
 Revisit this handoff whenever adding/changing a model/DTO field, API method, SQL function/policy, deep link, persistence key, cue meaning, watch schema/order rule, toolchain or application identity. Re-run real device/backend acceptance checks after corresponding implementation changes and record their results separately from this documentation review.
+
+The [current handoff audit](../handoff-audit.md) supersedes the November 11 working-tree inventory and protocol assumptions.
