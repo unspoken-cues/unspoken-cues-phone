@@ -5,7 +5,7 @@ Android control center for **Unspoken Cues**: status (Green/Yellow/Red/Purple), 
 Planned phone Play identity: `com.unspokencues.phone`. Current build application ID: `com.example.unspokenqueues`; coordinate the phone/watch release identity before publishing.
 
 ## Status
-The current code includes Supabase email/password authentication and recovery, profile onboarding/editing, four cues, event hosting/discovery/RSVPs, [host announcements](docs/features/event-announcements.md), mutual S.W.A.P. cards/binder, and [two-way global cue synchronization](docs/handoff/watch-sync.md). Release identity and several reliability/privacy decisions remain open; see the handoff's known issues.
+The phone supports account confirmation and recovery, profile onboarding, four global cues, mutual cards, temporary swaps, field sharing, blocking and reporting. Events include hosting, discovery, RSVPs, announcements, waves, Cue In / Cue Out, per-event profiles, blocked-attendee warnings and consent-based encrypted conversations. See the [feature walkthrough](docs/handoff/feature-flows.md) and [encrypted chat guide](docs/design/encrypted-event-chat.md).
 
 ## Docs
 - **Start here for engineering takeover:** [Engineering handoff](docs/handoff/README.md) — setup, architecture, feature flows, API calls, database/access rules, watch protocol, source map, testing, troubleshooting, and ownership transfer.
@@ -29,9 +29,9 @@ Full product handoff lives outside this repo. Key rules:
 
 ## Wear OS companion
 
-After pairing and onboarding, changing a cue on either device updates the signed-in phone profile. The watch can queue a cue offline and shows confirmation after the phone verifies it with Supabase. **Settings → Sync now** retries retained watch input and republishes the committed cue. Private profiles withhold their sharing token. Sign-out clears the watch after delivery.
+With watch main at b97a5ca, the phone sends its global cue and eligible public-profile QR token. Watch selections stay local. **Settings → Sync now** forces a fresh phone snapshot and reapplies the phone cue on delivery. The phone also handles requests from newer watch cue and announcement clients.
 
-The companion repository is `../unspoken-cues-wearos`. Both debug APKs use `com.example.unspokenqueues` and must share a signing certificate. See the [sync contract and paired-device checks](docs/handoff/watch-sync.md) before configuring release builds.
+Both debug APKs use `com.example.unspokenqueues` and require matching signing certificates. Release IDs differ. See the [sync contract](docs/handoff/watch-sync.md) and the [Wear OS repository](https://github.com/unspoken-cues/unspoken-cues-wearos).
 
 ## Email confirmation page
 

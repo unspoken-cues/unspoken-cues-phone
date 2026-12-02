@@ -7,11 +7,11 @@ Return to the [handoff index](README.md). This is a coverage map and runbook. Ru
 From each repository independently:
 
 ```sh
-./gradlew testDebugUnitTest assembleDebug lintDebug
-./gradlew connectedDebugAndroidTest
+sh ./gradlew testDebugUnitTest assembleDebug lintDebug
+sh ./gradlew connectedDebugAndroidTest
 ```
 
-The first command compiles/tests/lints without a device. The second needs a connected target of the correct device type. On Windows use `.\gradlew.bat`. With both a phone and watch visible, select the intended target before invoking instrumentation (for example `ANDROID_SERIAL=<serial> ./gradlew connectedDebugAndroidTest`). Do not assume a phone test suite can run meaningfully on a watch.
+The first command compiles/tests/lints without a device. The second needs a connected target of the correct device type. On Windows use `.\gradlew.bat`. With both a phone and watch visible, select the intended target before invoking instrumentation (for example `ANDROID_SERIAL=<serial> sh ./gradlew connectedDebugAndroidTest`). Do not assume a phone test suite can run meaningfully on a watch.
 
 Useful report paths after execution:
 
@@ -23,8 +23,8 @@ Useful report paths after execution:
 Focused examples from the phone root:
 
 ```sh
-./gradlew testDebugUnitTest --tests 'com.example.unspokenqueues.model.EventScheduleTest'
-./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.unspokenqueues.ui.screens.PasswordRecoveryScreenTest
+sh ./gradlew testDebugUnitTest --tests 'com.example.unspokenqueues.model.EventScheduleTest'
+sh ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.example.unspokenqueues.ui.screens.PasswordRecoveryScreenTest
 ```
 
 Watch JVM tests are in package `com.unspokencues.wear` despite the debug installed ID `com.example.unspokenqueues`. Check the configured Java daemon criteria and SDK platform if Gradle fails before test discovery.
@@ -67,7 +67,7 @@ Phone source root: [`app/src/androidTest/java/com/example/unspokenqueues`](../..
 
 Isolated callbacks and fake repositories make these tests deterministic. They do not establish that deployed RLS, Auth emails, internet access, Storage policies or Data Layer delivery work. The QR scan test does not replace pointing a real phone camera at a small round watch.
 
-Watch tests: `WatchStateTest.kt` checks selection/lock, snapshot validation, sharing, clear/account behavior and publisher ordering; `QrTest.kt` checks QR encoding/decoding; device `WatchAppTest.kt` checks UI semantics/guide, gestures, intentional unlock and sharing/timeout. New phone updates are covered at the model level; actual receiver/store delivery and UI transitions after transport need integration checks. See the companion's own [testing guide](../../../unspoken-cues-wearos/docs/handoff/testing.md).
+Watch tests: `WatchStateTest.kt` checks selection/lock, snapshot validation, sharing, clear/account behavior and publisher ordering; `QrTest.kt` checks QR encoding/decoding; device `WatchAppTest.kt` checks UI semantics/guide, gestures, intentional unlock and sharing/timeout. New phone updates are covered at the model level; actual receiver/store delivery and UI transitions after transport need integration checks. See the companion's own [testing guide](https://github.com/unspoken-cues/unspoken-cues-wearos/blob/main/docs/handoff/testing.md).
 
 ## Integration acceptance matrix
 
@@ -76,22 +76,39 @@ Use two normal test accounts A/B plus an unrelated viewer C, a configured develo
 | Area | Exercise | Observe |
 | --- | --- | --- |
 | New account | Signup with confirmation enabled/disabled as appropriate | Correct email/session state; profile trigger; wizard then tutorial |
-| Returning account | Relaunch, rotate, background for camera, temporary offline load | No unintended logout; no onboarding reset; inspect stale/mock profile limitation |
+| Returning account | Relaunch, rotate, resume from camera, simulate a failed profile read | Confirm the correct signed-in account and retry a failed profile load. |
 | Recovery | Real reset request, valid/expired/malformed link, cancel, successful update, login with new password | Recovery gates; template/redirect/session validity; no raw credentials/errors shown |
-| Cue | Each cue; reopen after online/offline change | Phone, server and watch agree when successful; expose failed-save limitation |
+| Cue | Each cue, offline write, refresh after reconnect | Confirm server persistence and delivered snapshot. Check error/retry feedback on a failed write. |
 | Profile | Edit text/lists/privacy, gallery/camera, avatar/card image, remove photo | Stored fields after reload; separate card-image write; public object remains after URL removal |
 | Cards | Scan A from B; repeat; own code; invalid code; pasted link; cold/warm deep link | Mutual row, idempotency, consent dialog for launched link, parser errors |
-| Binder | Search/filter, B removes A, reopen A binder | Both lose connection after refresh; old token can recreate connection |
+| Binder | Search/filter, make temporary, remove, reload on both accounts | Both lose the connection on removal. The remover’s old QR token fails and the refreshed token works. |
 | Events | Private/public creation, time/place/cover/tags, collision simulation if practical, typed/scanned join, Going/Maybe | Correct rows, membership and trigger count; host is not automatically a member |
 | Event permissions | C reads public event, joins by code/RSVP; B tries host actions; private attendee profiles and Red/Purple | Actual RLS versus UI behavior; document gaps rather than assuming desired policy |
 | Event lifecycle | Start/end boundary, host End, Leave, Delete | UI classification; FK cascade; active-only join RPC limit |
 | Images | Large/rotated photo, unsupported image, offline upload, foreign-folder write | Size/rotation behavior, safe errors, ownership enforcement |
 | Scanner | Deny, repeated denial, allow in Settings, missing/in-use camera, retry, close/rotate | Correct fallback and resource cleanup; typed input remains possible |
-| Watch | All cues, disconnected cache, local override, unchanged retry, content change, private, sign-out, A→B, reinstall | Ordering and clearing only after accepted delivery; no server credentials on watch |
+| Watch | Try each cue, local override, automatic retry, forced Sync now, private profile, sign-out and account switch | With watch b97a5ca, local selection stays local until a newer snapshot. Forced delivery reapplies the phone cue. |
 | Accessibility | Light/dark, large text, TalkBack, animations off; small round watch | Named cues/symbols, reachable controls, QR fits, system navigation preserved |
 
 For server authorization, use authenticated client sessions or controlled role/JWT tests in a development database. An admin SQL query bypassing RLS is not an access-control test. Negative tests that intentionally raise SQL errors need separate transactions/savepoints.
 
 ## Coverage gaps to prioritize
 
-There is no checked-in backend integration test harness, migration validation pipeline, end-to-end recovery-email automation, paired-device transport test or CI workflow. Existing event UI tests use fake lists with an empty Discover response and do not exercise the real discovery query or RSVP writes. Settings tests cover replay, not theme persistence or transport. Root application lifecycle/account races and best-effort write failures need device/integration checks beyond pure helpers. Validate storage cleanup/privacy behavior and derived counts with real policies. Do not infer production readiness from a successful `assembleDebug`.
+The SQL fixtures exercise authorization in an isolated database. Deployment, live Auth email, Storage configuration, Android lifecycle races and paired-device transport still need integration checks. Historical results in feature guides identify their test environment and revision.
+
+## Feature suites and disposable database checks
+
+Additional JVM suites exercise sign-in links, announcement validation and mapping, wave mapping, safety helpers, cue ordering and the alert cursor. Device suites cover Edit Profile, reports, announcements, event profiles, blocked-attendee warnings, waves, PhoneCueSync, encrypted conversation UI, ChatCrypto and the chat benchmark. The [chat lab](../design/encrypted-event-chat.md) includes account switching, request/accept/send, device fingerprints, offline catch-up and block.
+
+For a **new disposable PostgreSQL instance only**, point TEST_DB at its empty database. The bootstrap creates stub Auth/Storage services and roles. Run from the phone repository.
+
+```sh
+psql "$TEST_DB" -X -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
+psql "$TEST_DB" -X -v ON_ERROR_STOP=1 -f supabase/schema.sql
+psql "$TEST_DB" -X -v ON_ERROR_STOP=1 -f supabase/tests/core_privacy_authorization.sql
+psql "$TEST_DB" -X -v ON_ERROR_STOP=1 -f supabase/tests/encrypted_event_chat.sql
+```
+
+Run the other role fixtures listed in the [schema inventory](database.md#feature-schema-and-role-tests) with the same psql flags. The [chat concurrency fixture](../../supabase/tests/encrypted_event_chat_races.sql) requires dblink and a second local connection using the database’s local authentication. For upgrade testing, start another disposable instance at the known pre-feature schema, apply the missing migrations in order, then rerun the fixtures. Bootstrap scripts provide infrastructure and are separate from the behavioral fixtures.
+
+On two signed-in test phones, verify host-only posting, wave consent, Cue Out, event overrides and blocked-attendee warnings with a third unrelated account. For encrypted chat exercise a request, refusal or acceptance, message send and foreground catch-up, then block/leave/end and confirm access changes. On the watch use the [compatibility-specific acceptance checks](watch-sync.md) for the installed build.

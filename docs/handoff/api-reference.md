@@ -50,7 +50,6 @@ Example upsert shape (all values synthetic):
   "preferences": ["Text first"],
   "boundaries": ["Ask before photos"],
   "is_public": true,
-  "status": "GREEN",
   "avatar_url": ""
 }
 ```
@@ -61,10 +60,11 @@ Example upsert shape (all values synthetic):
 | --- | --- | --- |
 | `myCardToken()` | RPC `my_card_token`, no arguments | String; creates owner token on first request |
 | `swapByToken(token)` | RPC `swap_by_card_token`, `{"card_token":"<32-hex-token>"}` | Owner `ProfileRow` mapped to `CollectedCard`; creates mutual swap |
-| `loadBinder(userId)` | SELECT `swaps`; derive opposite user IDs; SELECT `profiles` with id IN partners | Sorted list; skips second query when there are no partners |
-| `removeSwap(userId,otherUserId)` | DELETE `swaps` matching either orientation of the pair | No affected-row verification; either participant can delete |
+| `loadBinder()` | RPC `binder_cards` | Active partners excluding Private Mode and blocks, sorted by name |
+| `removeSwap(otherUserId)` | RPC `remove_swap` | Removes the pair and rotates the caller’s token |
+| `makeTemporary(otherUserId)` | RPC `make_swap_temporary` | Returns the earlier applicable expiry |
 
-RPCs are logical POSTs under `/rest/v1/rpc/<function>`. The swaps SELECT has no user filter: RLS is essential. A collected card is a live profile projection with partner userId and cue. `swapFailureMessage` maps SQLSTATE `P0002` to an invalid card message and `22023` to own card; other errors become a connection/retry message. No client token rotation/revocation API exists.
+RPCs use /rest/v1/rpc. Blocked and invalid targets look alike to the caller. Private Mode and self-swaps have separate error feedback. SafetyRepository uses block_user, my_blocked_users, an own-row block deletion to unblock, and the reports table. ProfileRepository.updatePrivacy persists the five field-sharing flags.
 
 ## EventRepository
 
@@ -72,11 +72,11 @@ RPCs are logical POSTs under `/rest/v1/rpc/<function>`. The swaps SELECT has no 
 | --- | --- | --- |
 | `createEvent(hostId,name,details)` | Delegates to draft overload | No time/place supplied by this overload |
 | `createEvent(hostId,draft)` | INSERT `events`, select returned row | Random join_code; retries `23505` up to 5 total attempts |
-| `myEvents(userId)` | SELECT `events`, created_at descending | userId parameter unused; all RLS-readable events, including unrelated public ones |
+| `myEvents(userId)` | Read caller’s membership IDs, then events matching host or joined IDs | Newest first |
 | `discoverEvents()` | SELECT `events`, is_public=true and active=true and `or=(ends_at.gt.<now>,and(ends_at.is.null,starts_at.gt.<now-3h>),starts_at.is.null)`, starts_at ascending, limit 60 | Past events are dropped on the server before the limit; the UI filter remains for rows that end while shown |
 | `event(eventId)` | SELECT `events` where id matches | First mapped event or null for no readable row; network errors still throw |
 | `myRsvps(userId)` | SELECT `event_members` where user_id matches | Map eventId → known `going`/`maybe`; unknown wire values skipped |
-| `eventAttendees(eventId)` | SELECT members ordered joined_at ascending, then profiles where id IN member IDs | Joined profiles only; RLS-hidden profiles skipped |
+| `eventAttendees(eventId)` | RPC `event_attendees` | Server-filtered roster with effective event identity and directory state |
 | `joinByCode(code)` | RPC `join_event_by_code`, `{"code":"<trimmed-code>"}` | Event; server case-insensitive active-code lookup and idempotent membership insert |
 | `rsvp(eventId,userId,answer)` | UPSERT `event_members`, conflict target `event_id,user_id` | Payload event_id, user_id, rsvp (`going`/`maybe`) |
 | `endEvent(eventId)` | UPDATE events.active=false where id matches | No selected result/affected-row check |
@@ -85,7 +85,7 @@ RPCs are logical POSTs under `/rest/v1/rpc/<function>`. The swaps SELECT has no 
 
 `EventInsert` sends host_id, trimmed name/details/location/host_name, generated join_code, ISO instant starts_at/ends_at (nullable), cover_url, tags, is_public. The server sets id, active, created_at and going_count defaults. Draft overload callers must normalize tags themselves. This is not an edit-event API: no repository method updates name, schedule or location after creation.
 
-`EventRow` maps the returned fields to `Event`; timestamp parsing accepts `OffsetDateTime` and returns null for missing/bad values. `EventMemberRow` has event_id, user_id, joined_at, rsvp with legacy default Going. `ProfileRow.toAttendees` preserves membership order after profile lookup.
+EventRow maps event fields and timestamps. The roster RPC supplies attendee rows directly.
 
 `joinFailureMessage` recognizes `P0002` (no active event); other failures are generic. RPC unauthenticated error is `28000`. UI validation of code length, event name/time and tags is not repeated as equivalent SQL constraints.
 
@@ -106,3 +106,12 @@ Public URL form: `<SUPABASE_URL>/storage/v1/object/public/<bucket>/<path>`. Repo
 Phone/watch publishing uses the Data Layer, not HTTP: [complete contract](watch-sync.md). Card URIs use `unspokencues://card/<32-hex-token>`. Password callbacks use `unspokencues://password-reset` with SDK recovery parameters. Event QR data is a raw join code. Do not substitute one payload format for another.
 
 When adding an API operation, update the repository, DTO serial names/defaults, SQL authorization, error mapping, invoking screen feedback, tests and this reference together. A client-supplied user ID is a filter or payload value, never authorization by itself.
+
+## Event communication and directory calls
+
+| Feature | Client and backend contract |
+| --- | --- |
+| Announcements | AnnouncementRepository reads the latest 50 entries and posts through post_event_announcement with an idempotency key. See [announcements](../features/event-announcements.md). |
+| Event directory | EventRepository.setCuedIn changes the caller’s directory state. myEventProfile and saveEventProfile read and replace optional name, bio and cue overrides. See [directory](event-directory.md) and [profiles](event-profiles.md). |
+| Warnings and waves | EventRepository checks blocked attendees by event ID or join code. ReactionRepository reads eligible peers and incoming waves, updates consent and sends a wave. See [warning rules](blocked-attendee-warning.md) and [waves](quick-reactions.md). |
+| Encrypted chat | ChatRepository uses chat_register_key, chat_targets, chat_threads, chat_request, chat_respond, chat_send, chat_messages and chat_block. Calls bind the expected signed-in account. The relay stores signed encrypted envelopes. See [device identity, consent and paging](../design/encrypted-event-chat.md). |

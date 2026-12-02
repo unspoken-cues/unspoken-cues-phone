@@ -1,8 +1,8 @@
 # Phone and Wear OS cue sync
 
-The paired watch can select any of the four global cues. The signed-in phone owns the Supabase write. Both devices display the committed global cue after the phone returns its receipt. Event-specific cues use their existing event profile.
+Phone main at 52de8f2 implements the request/receipt protocol below. Watch main at b97a5ca receives the original state fields and caches a cue or QR. Unlocking and selecting a cue on that watch changes its local display. Its selection cannot update Supabase. An unchanged automatic resend preserves a local choice. A delivered forced **Sync now** snapshot advances the transport revision, reapplies the phone cue and relocks the watch. The steps for sending watch requests require the compatible implementation in [watch PR #9](https://github.com/unspoken-cues/unspoken-cues-wearos/pull/9).
 
-## Using it
+## Using a request-capable watch
 
 Pair the devices, sign in on the phone and finish onboarding. On the watch, open **Options → Color locked → Unlock color** and select a cue. The watch saves its pending choice before sending it. A phone selection or **Settings → Watch → Sync now** also enters the same reconciliation path. Sync now reads the latest retained watch request, checks the profile and sends a fresh authoritative snapshot even for an unchanged cue.
 
@@ -34,6 +34,10 @@ The activity retries every 30 seconds while its sync effect is active. A backgro
 
 ## Installation and verification
 
-Both APKs must use the same installed application ID and signing certificate on their respective devices. Both debug variants use `com.example.unspokenqueues`. The default release application IDs differ. The companion supports a coordinated release build using its documented `companionApplicationId` Gradle property and the phone's signing certificate. Play listing and signing choices require release-owner coordination.
+Both installations require matching application IDs and signing certificates. Both debug variants use com.example.unspokenqueues. Phone release uses the same ID, while watch main release uses com.unspokencues.wear and has no companionApplicationId override. Coordinate release identity and signing with the listing owner.
 
-Run `bash gradlew assembleDebug testDebugUnitTest compileDebugAndroidTestKotlin lintDebug` in both repositories. Phone instrumentation class `com.example.unspokenqueues.data.PhoneCueSyncTest` exercises all cues, same-value Sync now, network loss/restart, duplicate and racing edits, changing accounts and privacy. The Wear counterpart is `com.unspokencues.wear.WatchCueSyncTest`. These tests inject the backend and Data Layer boundary. For end-to-end release verification, pair two Google Play services devices signed with the same certificate and repeat offline selection, same-value phone edits and account switching against an approved test profile.
+Run `bash gradlew assembleDebug testDebugUnitTest compileDebugAndroidTestKotlin lintDebug` in each repo. PhoneCueSyncTest injects the backend and transport and exercises all cues, same-value sends, races, privacy, account changes and restart. For the two main branches verify snapshot/QR delivery, a watch-local selection, an automatic retry and a forced sync. Run pending-choice/receipt checks only with a request-capable watch.
+
+## Announcement polling
+
+AnnouncementRequestService responds independently on /unspoken-cues/announcements/v1/poll. It checks the signed-in session and calls watch_announcement_cursor under that account. An eligible watch tracks a cursor and retries failed polls. Watch main has no poller or alert settings. See [delivery and role checks](../design/watch-event-alerts.md) and [watch PR #8](https://github.com/unspoken-cues/unspoken-cues-wearos/pull/8).

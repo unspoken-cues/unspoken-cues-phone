@@ -8,7 +8,7 @@
 
 ## Workflow
 
-1. Pull an issue from the [org Project board](../../projects) (or org-level Projects tab) and move it to **In Progress**, assign yourself.
+1. Pull an issue from the [organization’s Projects tab](https://github.com/orgs/unspoken-cues/projects) and move it to **In Progress**, assign yourself.
 2. Branch off `main`.
 3. Commit with clear messages; reference the issue number (`#12`) in the PR description.
 4. Open a PR against `main`, move the card to **In Review**.

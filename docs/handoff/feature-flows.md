@@ -31,7 +31,7 @@ The five-tab tutorial follows profile setup. Both Skip and Done complete onboard
 
 ## Cue and watch connection
 
-The signed-in phone confirms the global cue with Supabase. The cue screen observes the confirmed value. A watch selection queues durably and updates the same global profile field. Settings → Sync now retries the pending operation and republishes the authoritative cue. The connection pill reports the Data Layer connection independently of the profile write. See the [sync contract](watch-sync.md).
+The signed-in phone commits the global cue through a conditional profile update. Watch main at b97a5ca receives snapshots and keeps watch selections local. The phone can process pending selections from a compatible watch. **Sync now** checks the profile and forces a fresh snapshot. See the [sync contract](watch-sync.md).
 
 ## Profile, photos and visibility
 
@@ -39,13 +39,13 @@ Profile contains display name, bio, preferences, boundaries, visibility, avatar 
 
 `AvatarPicker` uses the Android photo picker or a camera capture into `cache/captures` via FileProvider. Runtime camera permission is needed for capture/scanning; there is no broad gallery permission in the manifest. Chosen edit-profile images upload on Save. Save requires a name; editing an existing profile does not repeat the onboarding requirement for preferences/boundaries.
 
-Uploads are JPEGs with EXIF rotation correction and bounded dimensions. Profile/visibility edits update local state before database confirmation. Card image URL has its own database update to avoid ordinary profile saves overwriting it. Removing a photo clears its URL; no repository call deletes the uploaded object. Upload and row save are not one transaction.
+Uploads are bounded JPEGs with EXIF rotation correction. Edit Profile waits for the profile upsert and any separate card-image update before closing. A failed write keeps the form open. Privacy switches update optimistically and revert on failure. Clearing a URL leaves the uploaded object in Storage.
 
-Private visibility is **not full revocation**: public profile reads are disabled by the flag, but existing swap partners can still read the row. The phone still displays/shares its card token regardless of the flag; the watch withholds private-profile QR sharing. The swap RPC itself accepts a previously shared valid token for a private profile. Public image URLs remain public. See [known issues](known-issues.md) before promising stronger privacy.
+Only the owner reads a raw profile. Active swap partners see card fields through a filtered RPC. Five switches control photo, bio, preferences, boundaries and cue in the event roster for non-partners. Public visibility controls directory exposure and watch sharing. Private Mode hides the profile from others and prevents card swaps. A previously shared token can still create a swap when public visibility alone is off. Previously shared Storage URLs remain public. Block from a card or attendee to end the connection. Manage blocked accounts in Settings. Reporting submits a reason, optional note and event context separately.
 
 ## Events
 
-Events screen has Upcoming, Discover and Past views. My-events data currently comes from an unfiltered RLS-limited query; since public events are also readable, unrelated public events can appear in Upcoming/Past. Discover queries active public events that are not yet over (same rule as `effectiveEnd`, applied on the server), ordered by start time, limited to 60. Tags filter by **all** selected tags; changing subtab clears selection.
+Upcoming and Past list events the caller hosts or has joined. Discover independently queries active public events before their effective end, ordered by start and limited to 60. Tag filters require every selected tag.
 
 Hosting collects name, details, start/end, place, cover, tags and discoverability. Name and end-after-start are required in the UI. Initial start is the current local hour truncated then advanced two hours; initial duration is two hours. Moving start keeps duration. Photo-picker cover upload happens immediately, before event creation. Tags normalize to lowercase ASCII alphanumeric/hyphen, at most five tags of 20 characters. The repository expects already normalized tags. Host name is a snapshot, not a live profile join. Repository creates an eight-character code (older events keep their six-character codes) from an alphabet without `0/O/1/I/L` and retries unique-constraint collisions up to five total inserts. The host is not automatically added as an event member.
 
@@ -53,7 +53,7 @@ Joining accepts typed or scanned raw codes, with UI validation of 4–8 alphanum
 
 Discover quick RSVP writes Going and adjusts lists/counts locally. Detail offers Going/Maybe for non-hosts while the event is active and not time-past. `event_members` is upserted on `(event_id,user_id)`; a trigger maintains `going_count`. Displayed count changes are estimates until a fresh read.
 
-Detail loads membership rows and then readable profiles, preserving joined order. Missing/RLS-hidden profiles are skipped. The UI host sees every **returned** attendee; another viewer sees only Green/Yellow plus themselves. Both Going and Maybe memberships are included in this attendee list. There is no event-specific profile-read policy, and the cue filter is not enforced by SQL.
+The event_attendees RPC returns the roster after server-side checks for blocks, Private Mode, visibility or a swap, and field sharing. Non-hosts see eligible Green/Yellow attendees plus their own row. Hosts can see other cues and eligible cued-out members marked. The effective name, bio and cue can come from an [event profile](event-profiles.md).
 
 The host can End (set active false; retain event/members/history) or Delete (remove event and cascade memberships). A member can Leave (delete own membership). Delete/leave read back deleted rows and throw on an empty result; End does not verify affected rows. Confirmation dialogs and working/error state wrap these actions. Attendee Refresh reloads attendees; there is no continuous feed.
 
@@ -65,10 +65,17 @@ Time rules are in `EventSchedule.kt`: inactive means Past immediately; no start 
 
 Scanning or submitting pasted text calls `collectCard` directly. An Android-opened card link waits until MAIN and asks for confirmation because accepting also shares the caller's card. Only one root swap runs at a time; own-token and malformed-input checks happen locally, then `swap_by_card_token` validates and creates one canonical mutual row. Repeating a swap is harmless. Success updates the binder and opens a reveal/result dialog; the other account sees it on its next binder refresh.
 
-Binder reads swap partners' current profile rows, not immutable copies of cards. Search matches name, bio, preferences and boundaries case-insensitively; cue filtering is combined with search. Cards sort by lowercased name. Removing one deletes the shared swap, removing both people's connection. It does not rotate either token: scanning an old token can recreate the swap. Removal rolls back the local captured collection if the server call throws. The binder does not subscribe to other people's changes.
+Binder calls binder_cards() for active partners, sorted by name. Search combines text and cue filters. Making a swap temporary chooses the earliest qualifying shared event end or 24 hours and preserves an earlier expiry. A fresh swap makes it permanent again. Remove ends the connection for both people and rotates the remover’s token. Unblocking does not restore a removed swap.
 
 ## Scanner and QR rendering
 
 `QrScanner` has Scanning, Needs permission, Permission blocked, No camera and Camera error states. It asks once automatically, can open system app settings after denial, rechecks on resume and rebuilds on retry. CameraX prefers rear then front camera, uses a compatible TextureView preview and latest-frame backpressure. ML Kit decodes QR only and delivers the first nonblank value once. Disposal unbinds camera resources, closes scanner and executor, and suppresses late results. The calling feature validates the decoded payload and closes the scanner.
 
 Phone ZXing encoding uses error correction M; callers provide a white background and quiet-zone padding. The watch renders integer-sized modules with a four-module quiet zone. Keep the complete code readable on round displays; generation tests alone cannot verify real-world scanning.
+
+## Communication inside an event
+
+- Hosts can publish [announcements](../features/event-announcements.md) during an active event. Hosts and joined members can read the latest 50, including after the event ends.
+- Eligible participants can opt into [waves](quick-reactions.md). The server checks effective cue, participation, consent and blocks. [Cue Out](event-directory.md) keeps the RSVP and announcements while hiding the member from peers and waves.
+- Before joining, the phone can display a [blocked-attendee warning](blocked-attendee-warning.md) and let the user decide whether to continue.
+- Eligible Green/Yellow, cued-in participants can request a one-to-one [encrypted conversation](../design/encrypted-event-chat.md). The recipient accepts before either party sends text. The inbox refreshes in the foreground. Leaving deletes the departing participant’s event threads and messages, ending closes access, and blocking withdraws consent across events. Reinstallation loses the enrolled device identity and self-service recovery is unavailable. Independent security review remains a pilot rollout requirement.

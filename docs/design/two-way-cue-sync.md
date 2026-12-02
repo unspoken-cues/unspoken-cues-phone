@@ -1,5 +1,7 @@
 # Two-way cue status sync
 
+**Compatibility at phone 52de8f2 and watch b97a5ca.** The paired feature steps, measurements and build-property examples below refer to the companion implementation in [watch PR #9](https://github.com/unspoken-cues/unspoken-cues-wearos/pull/9). Watch main at this baseline only consumes state snapshots. See the [phone/watch handoff](../handoff/watch-sync.md).
+
 A signed-in participant must see the same committed global cue on the phone, the paired watch and their Supabase profile. The phone owns the authenticated write. Event-specific overrides remain separate. Keep the existing privacy-filtered snapshot compatible with older companion versions.
 
 ## Interaction and transport

@@ -42,7 +42,7 @@ There is no schema constraint requiring an event name to be nonblank, end to fol
 | `swap_by_card_token(card_token text)` | Authenticated RPC | Requires auth.uid; normalizes token; resolves owner/profile; rejects self; inserts ordered mutual pair if absent; returns owner profile |
 | `refresh_going_count()` | AFTER INSERT, UPDATE OF rsvp or DELETE on event_members via `event_members_going_count` | Recounts Going members for the affected event and updates going_count |
 
-Signup, membership helper, RPCs and count function use SECURITY DEFINER with `search_path = public`. The three application RPCs revoke execute from public/anon and grant authenticated. Their privilege boundary is part of the API; review them as server code, not convenience wrappers. The helper and trigger functions have no equivalent explicit execute revocations in this script.
+Feature RPCs have individual execute grants and fixed search paths. Inspect each final definition and test its privileges as an ordinary caller. The chat and waves tables also revoke direct client access.
 
 RPC SQLSTATEs: `28000` unauthenticated; `P0002` event/token/profile not found; `22023` own card. Unique violation `23505` drives event-code insert retries in the phone.
 
@@ -58,13 +58,13 @@ These are the policies in the script, subject to the environment's table grants 
 | swaps | Either participant, while not expired | No direct policy; RPC inserts | No policy | Either participant |
 | card_tokens | Owner only | No direct policy; RPC creates | No policy | No policy |
 | events | Host, member, or authenticated reader of a public event | Own host_id | Host | Host |
-| event_members | Own rows only; others through `event_attendees()` | Authenticated caller as own user_id | Authenticated caller's own membership | Own membership |
+| event_members | Caller’s own rows | Own user ID for a public event, own hosted event or existing membership | Own row, with immutable event/user identity | Own row |
 
-Other people's profiles and memberships are read only through the SECURITY DEFINER functions `binder_cards()` and `event_attendees()`, which apply Private Mode, blocks, `is_public`, the `show_*` toggles, Cue Out and (for non-hosts) the Green/Yellow cue rule.
+Direct profile and membership reads expose only the caller’s rows. binder_cards returns full cards of active swap partners subject to Private Mode and blocks. event_attendees separately applies directory visibility, field toggles, cue and Cue In rules. See [event directory](event-directory.md) and [event profiles](event-profiles.md).
 
-Direct membership INSERT checks only user_id, plus normal FK constraints. It does not require proof of code possession, public visibility, host approval, active status or a valid schedule. Do not treat a hidden code or UI-disabled RSVP button as a server access rule. See [known issues](known-issues.md).
+A first private RSVP by a non-host requires join_event_by_code. Direct INSERT checks own identity and public/host/existing-membership status. It has no active/time check for public events. The membership identity trigger prevents changing event_id or user_id on UPDATE.
 
-`swap_by_card_token` deliberately bypasses ordinary row reads. It does not require owner is_public=true; possession of a valid token remains sufficient for a new mutual connection. There is no explicit acceptance step on the owner's device.
+swap_by_card_token checks Private Mode and blocks. A previously shared token remains usable when public visibility alone is off. remove_swap deletes the connection and rotates the remover’s token.
 
 ## Storage
 
@@ -74,7 +74,7 @@ Avatar/card paths are overwritten; timestamp query strings invalidate image cach
 
 ## Schema change workflow
 
-The file grows by numbered sections: base profiles/status; swaps; avatar; events/members/RLS/join; avatar storage; tokens/swapping; onboarding; extended events/RSVP/covers; card images. Run all sections for a fresh environment. `IF NOT EXISTS` does not repair incompatible existing column types/constraints. CREATE OR REPLACE and DROP/CREATE policy/trigger operations actively replace definitions.
+Use the full canonical schema for a fresh database. For an existing supported baseline, compare installed definitions and apply missing [migrations](../../supabase/migrations) in filename order. Later migrations replace shared functions. Replaying an older definition can undo a privacy check.
 
 For an existing environment: inspect differences and back up, validate the whole change on development data, define any backfill and rollback separately, apply in a coordinated release, then verify using actual client roles. A downgrade APK does not roll back SQL or restore deleted data. The repository has no migration ledger, down migrations or deployment automation.
 
@@ -120,3 +120,18 @@ where (event_object_schema = 'public'
 ```
 
 The script's older manual-test comments omit newer fields/policy totals. Use definitions above rather than those historical counts. Test with two ordinary accounts, private/public profiles and an unrelated viewer: own-row writes, other-row denials, token secrecy, mutual swap creation/removal, code joins, host-only event changes, public discovery and storage ownership. Expected-error SQL statements abort a transaction; run negative checks separately or under savepoints before continuing. Perform mutation tests only in a designated development environment and remove test data deliberately.
+
+## Feature schema and role tests
+
+Profiles add private_mode and five show_* flags. swaps.expires_at is null for a permanent connection. Temporary swaps expire at the earliest qualifying shared event end or after 24 hours. blocks records a directional block with bilateral effects. reports stores moderation submissions. Event membership includes cued_in and has an immutable identity.
+
+| Feature objects | Migration and fixture |
+| --- | --- |
+| event_announcements and host posting | [Migration](../../supabase/migrations/202611170001_event_announcements.sql) · [role checks](../../supabase/tests/event_announcements.sql) |
+| event_wave_preferences and event_waves | [Migration](../../supabase/migrations/202611170002_quick_reactions.sql) · [role checks](../../supabase/tests/quick_reactions_authorization.sql) |
+| Cue In and directory filtering | [Migration](../../supabase/migrations/202611170003_event_directory.sql) · [role checks](../../supabase/tests/event_directory_authorization.sql) |
+| event_profiles and effective event identity | [Migration](../../supabase/migrations/202611170004_event_profiles.sql) · [role checks](../../supabase/tests/event_profiles_authorization.sql) |
+| Profile bounds, account deletion, storage restrictions and membership reads | [Migration](../../supabase/migrations/202611170005_hardening.sql) · [core privacy checks](../../supabase/tests/core_privacy_authorization.sql) |
+| Blocked-attendee warnings | [Migration](../../supabase/migrations/202611170006_blocked_attendee_warning.sql) · [role checks](../../supabase/tests/blocked_attendee_warning.sql) |
+| Watch announcement cursor | [Migration](../../supabase/migrations/202611180001_watch_announcement_cursor.sql) · [role checks](../../supabase/tests/watch_announcement_cursor.sql) |
+| chat_device_keys, event_chat_threads and event_chat_messages | [Migration](../../supabase/migrations/202611250001_encrypted_event_chat.sql) · [role checks](../../supabase/tests/encrypted_event_chat.sql) · [concurrent transactions](../../supabase/tests/encrypted_event_chat_races.sql) |

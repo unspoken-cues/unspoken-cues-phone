@@ -16,20 +16,20 @@ Start with the symptom's boundary: local UI → repository/SDK → Auth/RLS/sche
 | Loading account never finishes | Confirmed session, profile schema/RLS, retry button | Profile read decides onboarding; transient SDK initialization must not be treated as sign-out |
 | Reset email never arrives | Project/email provider, rate limit, email template and allowed redirect | Confirmation copy intentionally does not reveal account existence |
 | Reset link fails/opens wrong place | Installed app, scheme/host, actual recovery parameters/type, expiry | Never debug by publishing a real link; request a fresh one after checking configuration |
-| Edit/cue/privacy appears saved then reverts | Read actual profile after reload; inspect network and SQL permissions | Root writes currently discard failure and have no durable retry |
+| Save failed | Profile row, connection, permission and version | Edit Profile stays open on failure. Privacy switches revert and show feedback. A cue is confirmed after a successful conditional write. |
 | Missing card image only | `profiles.card_image_url` column and separate update | Profile save and card-image update are independent |
 | Image upload fails | Public bucket exists, signed-in UUID matches first folder, content decodable | Apply/reconcile Storage policies in dev; URL save is a separate operation |
 | Old image persists | Returned URL's version query, persisted URL, Coil download/cache | Avatars/cards overwrite fixed paths; cache-busting timestamp should change |
 | Private image remains accessible | Bucket public flag and previously shared URL | Expected current behavior; row privacy does not privatize object bytes |
-| Binder missing/stale | Own swap rows, partner profile visibility, reopen Binder/Cue | No Realtime; failed loads preserve memory; removal is mutual |
+| Binder missing/stale | Inspect binder_cards as the signed-in user | Reopen Binder/Cue. An expired swap, block, removal or partner in Private Mode can hide a card. |
 | Unknown/own card error | 32-hex payload/parser, RPC SQLSTATE | P0002 invalid token/profile; 22023 self-swap |
-| Unrelated events in Upcoming/Past | Unfiltered `myEvents` plus public-event RLS | Known local implementation issue, not evidence of bad membership rows |
-| Event member absent from attendee UI | Member row, profile RLS, cue UI filter | Host membership access does not grant all profiles; Red/Purple filtering happens after read |
-| Ended event still accepts direct membership | Actual membership policies | UI and join RPC checks are narrower than direct INSERT; see known issues |
+| Unrelated event in My Events | Account, own event memberships and event host | My Events explicitly filters to hosted or joined events. Discover separately includes public events. |
+| Member absent from attendee UI | Inspect event_attendees under the viewer’s role | Blocks, Private Mode, visibility, event cue and Cue Out affect the server response. |
+| Unexpected membership | Check the direct INSERT policy and join RPC | New private-event membership requires a code for a non-host. Direct public-event insertion has no active/schedule check. |
 | Event “going” number wrong | Server memberships/trigger vs local estimates, old rows | Trigger is event-driven; bootstrap has no historical backfill; recount in a reviewed migration if needed |
 | Watch Waiting for phone | Debug IDs/certs, pairing/Play services, completed profile/onboarding, Sync now | Node connected alone does not prove companion delivery |
-| Watch cue remains pending | Check connectivity, profile write, package ID and certificate | Open the phone and retry Sync now. A successful profile commit returns an operation receipt |
-| Watch stale after sign-out/private | Connection and accepted revision, publisher order | Offline cache cannot receive revocation; also tokens are not revoked server-side |
+| Watch selection stays local | Inspect watch revision | Expected with watch main b97a5ca. A compatible cue-request client can receive a receipt after a successful profile write. |
+| Watch stale after sign-out or privacy change | Connection and accepted revision | A disconnected watch keeps its cached snapshot. Token rotation on swap removal and server-side block/Private Mode checks affect later scans. |
 | Watch cannot share | Valid 32-hex token and public profile in last accepted snapshot | Watch has no Auth/Storage/HTTP lookup fallback |
 
 ## Useful local diagnostics
@@ -37,8 +37,8 @@ Start with the symptom's boundary: local UI → repository/SDK → Auth/RLS/sche
 From the appropriate repository:
 
 ```sh
-./gradlew --version
-./gradlew signingReport
+sh ./gradlew --version
+sh ./gradlew signingReport
 adb devices -l
 adb -s <serial> shell dumpsys package com.example.unspokenqueues
 adb -s <phone-serial> shell am start -W -a android.intent.action.VIEW -d 'unspokencues://card/00000000000000000000000000000000' com.example.unspokenqueues
@@ -81,3 +81,5 @@ After those decisions and configuration exist, Gradle tasks such as `bundleRelea
 ## Team workflow
 
 [CONTRIBUTING.md](../../CONTRIBUTING.md) describes branching/PR review and protected-main expectations; actual remote protection was not verified. CODEOWNERS names `@unspoken-cues/engineering`. The PR template asks for device/emulator and offline/reconnect testing where relevant. No checked-in Actions workflow was found, so do not assume required automated checks currently run. Update these expectations if the team establishes CI or changes ownership.
+
+For chat enrollment, missing history or consent failures, check account identity, the enrolled installation, the event lifecycle and both participants’ current eligibility. Use the [isolated chat lab](../design/encrypted-event-chat.md) to verify the client and SQL paths.

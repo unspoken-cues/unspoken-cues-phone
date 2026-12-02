@@ -25,7 +25,7 @@ flowchart TD
     Listener --> Store[WatchStore SharedPreferences]
     Store --> WatchUI[WatchApp]
     WatchUI --> Store
-    Store --> Data
+    Future[Compatible watch cue-request publisher] --> Data
     Data --> Job[PhoneCueListener / PhoneCueJob]
     Job --> Coordinator[PhoneCueSync]
     Sync --> Coordinator
@@ -64,7 +64,7 @@ An account change clears token, binder, open event and overlay state in the auth
 
 `EventSaver` converts an open event to a list of primitives for restoration, including epoch timestamps and comma-joined tags. Changing `Event` requires reviewing this saver, DTOs, SQL and tests. Normalized tags contain no commas, which makes the current encoding viable for app-created events. `lastOpenEvent` preserves content during the outgoing animation after the selected event is cleared.
 
-There are no web routes for profiles or events. Card links and password recovery use separate custom-scheme intent filters. Event QR codes contain the raw join code and are interpreted inside the Events scanner, not as an Android deep link.
+Card, signup sign-in and password-recovery intents enter through separate routes. Event QR codes contain raw join codes and open through the Events scanner.
 
 ## Persistence and freshness
 
@@ -87,10 +87,12 @@ Binder loads on sign-in while Cue or Binder is selected, and whenever switching 
 
 Calls run in Compose coroutine scopes/effects; repository methods generally throw. Image decoding/compression explicitly runs on `Dispatchers.IO`. SDK calls are suspending. Structured cancellation is rethrown in many form/event paths; several root callbacks instead use `runCatching` and discard errors.
 
-Phone cue selection updates the confirmed state after the profile write. The cue journal and paired watch outbox support retry after interruption. Profile visibility updates optimistically and reverts when saving fails. Profile image uploads complete before `onSave`, but the profile and card-image database updates then run as separate best-effort calls. Binder removal is optimistic and restores the captured list if deletion throws. Event create/join/RSVP/end/delete/leave expose errors and gate most duplicate work. Watch input retries through the phone’s network-constrained Android job and foreground sync loop.
+The phone confirms cue writes with the returned profile row. Privacy switches update optimistically and revert on save errors. Edit Profile stays open if the profile or separate card-image write fails. Upload and row update can partially succeed. Binder removal is optimistic with rollback. Event actions expose errors. Watch requests from compatible clients retry through the network-constrained job and foreground sync loop.
 
 These differences matter when a UI looks successful but a relaunch restores an older server value. There is no general cross-device conflict resolution or optimistic version field for profiles. For reliable future changes, define when a save is acknowledged, whether local data rolls back, and how errors/retries are presented.
 
 ## Presentation system
 
 `Color.kt` defines neutral paper/ink palettes and fixed cue colors, mirrored by the watch enum. `Theme.kt` disables dynamic system colors to preserve cue meanings. `Type.kt` uses bundled Bricolage Grotesque and Figtree variable fonts; licenses live in `app/licenses`. Motion constants are 150/250/400 ms with decelerating curves. `rememberReduceMotion` suppresses looping pulses when animations are disabled. `Ambience.kt` paints the current cue wash beneath tabs. Keep text/meaning alongside colors; the watch also uses distinct symbols and a cue guide.
+
+Event detail delegates announcements, waves, directory controls, safety actions and the event inbox to repositories. Chat uses account-bound device keys in Android Keystore-backed storage and foreground polling. PhoneCueListener handles retained cue requests. AnnouncementRequestService independently responds to cursor polls. See the [API reference](api-reference.md) and [encrypted chat guide](../design/encrypted-event-chat.md).
